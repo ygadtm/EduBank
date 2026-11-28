@@ -54,13 +54,16 @@ export default async function HalamanKuis({
     },
   });
   const jawabanAwal: Record<string, string> = {};
-  for (const j of aktif?.jawaban ?? []) {
-    if (j.pilihanId) jawabanAwal[j.soalId] = j.pilihanId;
-  }
   const terpakai = aktif
     ? Math.floor((Date.now() - aktif.mulai.getTime()) / 1000)
     : 0;
-  const detikAwal = Math.max(0, paket.durasiMenit * 60 - terpakai);
+  const masihBerlaku = aktif && terpakai < paket.durasiMenit * 60;
+  if (masihBerlaku) {
+    for (const j of aktif.jawaban) {
+      if (j.pilihanId) jawabanAwal[j.soalId] = j.pilihanId;
+    }
+  }
+  const detikAwal = Math.max(0, paket.durasiMenit * 60 - (masihBerlaku ? terpakai : 0));
 
   if (paket.soal.length === 0) {
     return (

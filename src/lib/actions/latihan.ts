@@ -24,6 +24,7 @@ export async function mulaiLatihan(paketId: string): Promise<HasilId> {
       id: true,
       mapelId: true,
       kelas: true,
+      durasiMenit: true,
       soal: {
         orderBy: [{ urutan: "asc" }, { soalId: "asc" }],
         select: {
@@ -47,9 +48,18 @@ export async function mulaiLatihan(paketId: string): Promise<HasilId> {
   const aktif = await prisma.latihan.findFirst({
     where: { siswaId: user.id, paketId: paket.id, selesai: null },
     orderBy: { mulai: "desc" },
-    select: { id: true },
+    select: { id: true, mulai: true },
   });
-  if (aktif) return { id: aktif.id };
+  if (aktif) {
+    const sisa =
+      paket.durasiMenit * 60 -
+      Math.floor((Date.now() - aktif.mulai.getTime()) / 1000);
+    if (sisa > 0) return { id: aktif.id };
+    await prisma.latihan.update({
+      where: { id: aktif.id },
+      data: { selesai: new Date() },
+    });
+  }
 
   const latihan = await prisma.latihan.create({
     data: {
