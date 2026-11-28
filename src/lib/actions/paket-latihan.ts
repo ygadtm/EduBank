@@ -264,12 +264,33 @@ export async function simpanMetaPaket(
   const lama = id
     ? await prisma.paketLatihan.findUnique({
         where: { id },
-        select: { mapelId: true, kelas: true, mapel: { select: { slug: true } }, _count: { select: { latihan: true } } },
+        select: {
+          mapelId: true,
+          kelas: true,
+          mapel: { select: { slug: true } },
+          _count: { select: { latihan: true, soal: true } },
+        },
       })
     : null;
   if (id && !lama) return { error: "Paket tidak ditemukan." };
-  if (lama && lama._count.latihan > 0 && (lama.mapelId !== mapelId || lama.kelas !== kelas))
-    return { error: "Paket sudah dikerjakan siswa. Mapel dan kelas tidak boleh diubah." };
+  if (
+    lama &&
+    (lama._count.latihan > 0 || lama._count.soal > 0) &&
+    (lama.mapelId !== mapelId || lama.kelas !== kelas)
+  ) {
+    return {
+      error:
+        lama._count.latihan > 0
+          ? "Paket sudah dikerjakan siswa. Mapel dan kelas tidak boleh diubah."
+          : "Paket sudah berisi soal. Mapel dan kelas tidak boleh diubah.",
+    };
+  }
+  if (status === StatusPaketLatihan.TERBIT && (lama?._count.soal ?? 0) === 0) {
+    return {
+      error:
+        "Paket tanpa soal belum bisa diterbitkan. Simpan sebagai Draf, tambahkan soal, lalu ubah status ke Terbit.",
+    };
+  }
 
   const slugBaru = await slugMapel(mapelId);
   if (!slugBaru) return { error: "Mapel tidak ditemukan." };
@@ -324,6 +345,48 @@ export async function simpanSoalKePaket(
   });
   if (!paket) return { error: "Paket tidak ditemukan." };
 
+  const soalLama = soalId
+    ? await prisma.soal.findUnique({
+        where: { id: soalId },
+        select: {
+          mapelId: true,
+          kelas: true,
+          _count: { select: { jawaban: true } },
+          pilihan: {
+            orderBy: { urutan: "asc" },
+            select: { teks: true, benar: true },
+          },
+        },
+      })
+    : null;
+  if (soalId && !soalLama) return { error: "Soal tidak ditemukan." };
+
+  if (soalLama) {
+    if (soalLama.mapelId !== paket.mapelId || soalLama.kelas !== paket.kelas) {
+      return { error: "Soal bukan dari mapel dan kelas paket ini." };
+    }
+    const adaDiPaket = await prisma.paketLatihanSoal.findUnique({
+      where: { paketId_soalId: { paketId, soalId } },
+      select: { paketId: true },
+    });
+    if (!adaDiPaket) return { error: "Soal tidak termasuk dalam paket ini." };
+
+    if (soalLama._count.jawaban > 0) {
+      const pilihanBerubah =
+        soalLama.pilihan.length !== pilihan.length ||
+        soalLama.pilihan.some(
+          (item, urutan) =>
+            item.teks !== pilihan[urutan] || item.benar !== (urutan === kunci),
+        );
+      if (pilihanBerubah) {
+        return {
+          error:
+            "Soal ini sudah dijawab siswa. Pilihan dan kunci jawaban tidak bisa diubah; teks, topik, dan pembahasan masih bisa diperbaiki.",
+        };
+      }
+    }
+  }
+
   const slug = await slugMapel(paket.mapelId);
 
   try {
@@ -335,15 +398,17 @@ export async function simpanSoalKePaket(
           where: { id: soalId },
           data: { teks: teksSoal, topik, pembahasan },
         });
-        await tx.pilihan.deleteMany({ where: { soalId } });
-        await tx.pilihan.createMany({
-          data: pilihan.map((t, urutan) => ({
-            soalId,
-            teks: t,
-            urutan,
-            benar: urutan === kunci,
-          })),
-        });
+        if (!soalLama || soalLama._count.jawaban === 0) {
+          await tx.pilihan.deleteMany({ where: { soalId } });
+          await tx.pilihan.createMany({
+            data: pilihan.map((t, urutan) => ({
+              soalId,
+              teks: t,
+              urutan,
+              benar: urutan === kunci,
+            })),
+          });
+        }
       } else {
         const soalBaru = await tx.soal.create({
           data: {
@@ -387,7 +452,16 @@ export async function simpanSoalKePaket(
 
 export async function getBankSoalUntukPaket(
   paketId: string,
-): Promise<{ id: string; teks: string; topik: string | null; mapelId: string; kelas: number }[]> {
+): Promise<
+  {
+    id: string;
+    teks: string;
+    topik: string | null;
+    mapelId: string;
+    kelas: number;
+    status: StatusSoal;
+  }[]
+> {
   await requireGuru();
   const paket = await prisma.paketLatihan.findUnique({
     where: { id: paketId },
@@ -398,7 +472,14 @@ export async function getBankSoalUntukPaket(
   const soal = await prisma.soal.findMany({
     where: { mapelId: paket.mapelId, kelas: paket.kelas },
     orderBy: { createdAt: "asc" },
-    select: { id: true, teks: true, topik: true, mapelId: true, kelas: true },
+    select: {
+      id: true,
+      teks: true,
+      topik: true,
+      mapelId: true,
+      kelas: true,
+      status: true,
+    },
   });
   return soal.filter((s) => !sudahAda.has(s.id));
 }
@@ -406,7 +487,7 @@ export async function getBankSoalUntukPaket(
 export async function tambahSoalBankKePaket(
   paketId: string,
   soalId: string,
-): Promise<{ ok: true } | { error: string }> {
+): Promise<{ ok: true; diterbitkan: boolean } | { error: string }> {
   await requireGuru();
 
   const paket = await prisma.paketLatihan.findUnique({
@@ -425,13 +506,19 @@ export async function tambahSoalBankKePaket(
   if (soal.kelas !== paket.kelas)
     return { error: "Soal bukan dari kelas yang sama." };
 
-  if (soal.status !== "TERBIT") {
-    await prisma.soal.update({ where: { id: soalId }, data: { status: StatusSoal.TERBIT } });
-  }
+  const diterbitkan = soal.status !== "TERBIT";
 
   try {
-    await prisma.paketLatihanSoal.create({
-      data: { paketId, soalId, urutan: paket._count.soal },
+    await prisma.$transaction(async (tx) => {
+      await tx.paketLatihanSoal.create({
+        data: { paketId, soalId, urutan: paket._count.soal },
+      });
+      if (diterbitkan) {
+        await tx.soal.update({
+          where: { id: soalId },
+          data: { status: StatusSoal.TERBIT },
+        });
+      }
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
@@ -441,9 +528,10 @@ export async function tambahSoalBankKePaket(
 
   revalidateLatihanSlug(await slugMapel(paket.mapelId));
   revalidatePath("/siswa/bank-soal");
+  revalidatePath("/siswa/beranda");
   revalidateTag("soal");
   revalidateTag("paket");
-  return { ok: true as const };
+  return { ok: true as const, diterbitkan };
 }
 
 export async function hapusSoalDariPaket(
@@ -455,24 +543,47 @@ export async function hapusSoalDariPaket(
   const slug = await slugMapelDariPaket(paketId);
 
   try {
-    await prisma.$transaction(async (tx) => {
-      await tx.paketLatihanSoal.delete({
-        where: { paketId_soalId: { paketId, soalId } },
+    const hasil = await prisma.$transaction(async (tx) => {
+      // Hanya melepas soal dari paket. Soal tetap tersimpan di bank soal.
+      const dihapus = await tx.paketLatihanSoal.deleteMany({
+        where: { paketId, soalId },
       });
-      const sisaPaket = await tx.paketLatihanSoal.count({ where: { soalId } });
-      const adaJawaban = await tx.jawaban.count({ where: { soalId } });
-      if (sisaPaket === 0 && adaJawaban === 0) {
-        await tx.soal.delete({ where: { id: soalId } });
+      if (dihapus.count === 0) {
+        return { error: "Soal tidak ada di paket ini." } as const;
       }
+
+      const sisa = await tx.paketLatihanSoal.findMany({
+        where: { paketId },
+        orderBy: [{ urutan: "asc" }, { soalId: "asc" }],
+        select: { soalId: true, urutan: true },
+      });
+
+      for (const [index, item] of sisa.entries()) {
+        if (item.urutan === index) continue;
+        await tx.paketLatihanSoal.update({
+          where: { paketId_soalId: { paketId, soalId: item.soalId } },
+          data: { urutan: index },
+        });
+      }
+
+      if (sisa.length === 0) {
+        await tx.paketLatihan.updateMany({
+          where: { id: paketId, status: StatusPaketLatihan.TERBIT },
+          data: { status: StatusPaketLatihan.DRAF },
+        });
+      }
+
+      return { ok: true } as const;
     });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")
-      return { error: "Soal tidak ditemukan." };
-    return { error: "Soal gagal dihapus." };
+
+    if ("error" in hasil) return hasil;
+  } catch {
+    return { error: "Soal gagal dikeluarkan dari paket." };
   }
 
   revalidateLatihanSlug(slug);
   revalidatePath("/siswa/bank-soal");
+  revalidatePath("/siswa/beranda");
   revalidateTag("soal");
   revalidateTag("paket");
   return { ok: true };

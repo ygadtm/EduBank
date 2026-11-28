@@ -16,7 +16,13 @@ export default async function BankSoal() {
       deskripsi: true,
       _count: {
         select: {
-          paketLatihan: { where: { kelas: user.kelas ?? 6, status: "TERBIT" } },
+          paketLatihan: {
+            where: {
+              kelas: user.kelas ?? 6,
+              status: "TERBIT",
+              soal: { some: {} },
+            },
+          },
         },
       },
     },

@@ -44,6 +44,7 @@ export default async function KelolaLatihanMapel({
                 teks: true,
                 topik: true,
                 pembahasan: true,
+                _count: { select: { jawaban: true } },
                 pilihan: {
                   orderBy: { urutan: "asc" },
                   select: { id: true, teks: true, benar: true, urutan: true },

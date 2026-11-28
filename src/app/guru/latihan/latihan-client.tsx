@@ -26,8 +26,16 @@ type Soal = {
   topik: string | null;
   pembahasan: string | null;
   pilihan: Pilihan[];
+  _count: { jawaban: number };
 };
-type SoalBank = { id: string; teks: string; topik: string | null; mapelId: string; kelas: number };
+type SoalBank = {
+  id: string;
+  teks: string;
+  topik: string | null;
+  mapelId: string;
+  kelas: number;
+  status: "DRAF" | "TERBIT";
+};
 type Paket = {
   id: string;
   judul: string;
@@ -51,11 +59,14 @@ export default function LatihanClient({
   mapels: Mapel[];
   pakets: Paket[];
 }) {
-  const [paketAktif, setPaketAktif] = useState<Paket | null>(null);
+  const [paketAktifId, setPaketAktifId] = useState<string | null>(null);
   const [buatPaket, setBuatPaket] = useState(false);
   const [soalEdit, setSoalEdit] = useState<Soal | null>(null);
   const [buatSoal, setBuatSoal] = useState(false);
 
+  // Turunkan paket aktif dari props agar jumlah soal dan status ikut segar
+  // setelah aksi server (tambah/ubah/hapus soal, terbit, turun ke draf).
+  const paketAktif = pakets.find((p) => p.id === paketAktifId) ?? null;
   const soalList = paketAktif?.soal.map((s) => s.soal) ?? [];
 
   return (
@@ -75,7 +86,7 @@ export default function LatihanClient({
       <div className="mt-5 grid gap-5 xl:grid-cols-5 xl:items-start">
         <aside className="space-y-3 xl:col-span-2 xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:pr-1">
           <button
-            onClick={() => { setBuatPaket(true); setPaketAktif(null); setSoalEdit(null); setBuatSoal(false); }}
+            onClick={() => { setBuatPaket(true); setPaketAktifId(null); setSoalEdit(null); setBuatSoal(false); }}
             className={`${btn} w-full`}
           >
             + Buat Paket Baru
@@ -94,7 +105,7 @@ export default function LatihanClient({
             return (
               <div
                 key={p.id}
-                onClick={() => { setPaketAktif(p); setBuatPaket(false); setSoalEdit(null); setBuatSoal(false); }}
+                onClick={() => { setPaketAktifId(p.id); setBuatPaket(false); setSoalEdit(null); setBuatSoal(false); }}
                 className={`${card} paket-card cursor-pointer p-4 ${aktif ? "ring-2 ring-blue-500" : "hover:ring-1 hover:ring-slate-300"}`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -104,6 +115,11 @@ export default function LatihanClient({
                       <MapelBadge nama={p.mapel.nama} color={meta.color} bg={meta.bg} />
                       <span className="text-xs text-slate-500">Kelas {p.kelas}</span>
                       <StatusBadge s={p.status === "TERBIT" ? "Terbit" : "Draf"} />
+                      {p.soal.length === 0 && (
+                        <span className="rounded bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                          Belum ada soal
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
                       {p.soal.length} soal · {p.durasiMenit} menit
@@ -143,6 +159,11 @@ export default function LatihanClient({
                     <p className="text-xs text-slate-500">
                       {soalList.length} soal · {paketAktif.durasiMenit} menit
                     </p>
+                    {paketAktif.soal.length === 0 && paketAktif.status === "TERBIT" && (
+                      <p className="mt-1 text-xs font-semibold text-amber-700">
+                        Paket tanpa soal tidak tampil untuk siswa.
+                      </p>
+                    )}
                   </div>
                   <button
                     onClick={() => { setBuatSoal(true); setSoalEdit(null); }}
@@ -277,9 +298,11 @@ function FormSoalPaket({ paketId, soal, onSelesai }: { paketId: string; soal: So
   const [errBank, setErrBank] = useState("");
   const [cari, setCari] = useState("");
 
-  const awal = soal?.pilihan.sort((a, b) => a.urutan - b.urutan).map((p) => p.teks) ?? [];
+  const pilihanAwal = soal ? [...soal.pilihan].sort((a, b) => a.urutan - b.urutan) : [];
+  const awal = pilihanAwal.map((p) => p.teks);
   const [o, setO] = useState([awal[0] ?? "", awal[1] ?? "", awal[2] ?? "", awal[3] ?? ""]);
-  const [kunci, setKunci] = useState(soal?.pilihan.findIndex((p) => p.benar) ?? 0);
+  const [kunci, setKunci] = useState(pilihanAwal.findIndex((p) => p.benar));
+  const terkunci = (soal?._count.jawaban ?? 0) > 0;
 
   async function bukaBankSoal() {
     setMode("bank");
@@ -294,12 +317,23 @@ function FormSoalPaket({ paketId, soal, onSelesai }: { paketId: string; soal: So
     (s) => !cari || s.teks.toLowerCase().includes(cari.toLowerCase()) || (s.topik ?? "").toLowerCase().includes(cari.toLowerCase()),
   );
 
-  async function pilihDariBank(soalId: string) {
-    setBusyBank(soalId);
+  async function pilihDariBank(s: SoalBank) {
+    if (
+      s.status !== "TERBIT" &&
+      !confirm(
+        "Soal ini masih berstatus Draf dan akan ikut diterbitkan agar bisa dikerjakan siswa. Lanjutkan?",
+      )
+    ) {
+      return;
+    }
+    setBusyBank(s.id);
     setErrBank("");
-    const hasil = await tambahSoalBankKePaket(paketId, soalId);
+    const hasil = await tambahSoalBankKePaket(paketId, s.id);
     setBusyBank(null);
     if ("error" in hasil) { setErrBank(hasil.error); return; }
+    if (hasil.diterbitkan) {
+      alert("Soal ditambahkan dan otomatis diterbitkan.");
+    }
     onSelesai();
   }
 
@@ -339,9 +373,14 @@ function FormSoalPaket({ paketId, soal, onSelesai }: { paketId: string; soal: So
                     <div key={s.id} className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 p-3">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">{s.teks}</p>
-                        {s.topik && <span className="mt-1 inline-block rounded bg-accent/10 px-2 py-1 text-xs font-semibold text-accent">{s.topik}</span>}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {s.topik && <span className="inline-block rounded bg-accent/10 px-2 py-1 text-xs font-semibold text-accent">{s.topik}</span>}
+                          {s.status === "DRAF" && (
+                            <span className="inline-block rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-700">Draf · akan diterbitkan</span>
+                          )}
+                        </div>
                       </div>
-                      <button type="button" disabled={busyBank === s.id} onClick={() => pilihDariBank(s.id)} className={`${btn} shrink-0 py-1.5 text-xs disabled:opacity-60`}>
+                      <button type="button" disabled={busyBank === s.id} onClick={() => pilihDariBank(s)} className={`${btn} shrink-0 py-1.5 text-xs disabled:opacity-60`}>
                         {busyBank === s.id ? "..." : "Tambah"}
                       </button>
                     </div>
@@ -366,12 +405,18 @@ function FormSoalPaket({ paketId, soal, onSelesai }: { paketId: string; soal: So
           </label>
           <div>
             <p className="mb-2 text-xs font-bold text-slate-600">Pilihan jawaban (pilih bulatan untuk kunci)</p>
+            {terkunci && (
+              <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+                Soal ini sudah dijawab siswa. Pilihan dan kunci dikunci; teks, topik, dan pembahasan masih bisa diperbaiki.
+              </p>
+            )}
             <div className="space-y-2">
               {o.map((v, k) => (
                 <label key={k} className="flex items-center gap-2">
-                  <input type="radio" name="kunci" value={k} checked={kunci === k} onChange={() => setKunci(k)} className="h-4 w-4" />
+                  <input type="radio" name="kunci" value={k} checked={kunci === k} onChange={() => setKunci(k)} disabled={terkunci} className="h-4 w-4" />
+                  {terkunci && kunci === k && <input type="hidden" name="kunci" value={k} />}
                   <span className="w-5 font-bold text-slate-400">{"ABCD"[k]}.</span>
-                  <input name="pilihan" value={v} onChange={(e) => setO(o.map((x, j) => (j === k ? e.target.value : x)))} placeholder={`Pilihan ${"ABCD"[k]}`} className={`${inp} flex-1`} />
+                  <input name="pilihan" value={v} readOnly={terkunci} onChange={(e) => setO(o.map((x, j) => (j === k ? e.target.value : x)))} placeholder={`Pilihan ${"ABCD"[k]}`} className={`${inp} flex-1 ${terkunci ? "cursor-not-allowed bg-slate-50 text-slate-500" : ""}`} />
                 </label>
               ))}
             </div>

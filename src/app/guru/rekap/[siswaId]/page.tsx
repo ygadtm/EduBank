@@ -4,6 +4,7 @@ import { card } from "@/components/ui";
 import { requireGuru, getGuruScope } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { mapelMeta } from "@/lib/mapel";
+import { detikLatihan } from "@/lib/waktu";
 
 const w = (n: number) => String(n).padStart(2, "0");
 
@@ -42,6 +43,7 @@ export default async function RiwayatSiswa({
     where: {
       siswaId: siswa.id,
       selesai: { not: null },
+      jawaban: { some: {} },
       ...(scope ? { mapelId: { in: scope.mapelIds } } : {}),
     },
     orderBy: { selesai: "desc" },
@@ -50,7 +52,7 @@ export default async function RiwayatSiswa({
       mulai: true,
       selesai: true,
       mapel: { select: { slug: true, nama: true } },
-      paket: { select: { judul: true } },
+      paket: { select: { judul: true, durasiMenit: true } },
       jawaban: { select: { benar: true } },
     },
   });
@@ -145,10 +147,7 @@ export default async function RiwayatSiswa({
           const total = l.jawaban.length;
           const persen = total > 0 ? Math.round((ok / total) * 100) : 0;
           const detik = l.selesai
-            ? Math.max(
-                0,
-                Math.round((l.selesai.getTime() - l.mulai.getTime()) / 1000),
-              )
+            ? detikLatihan(l.mulai, l.selesai, l.paket?.durasiMenit)
             : 0;
           return (
             <article key={l.id} className={`${card} mapel-card flex flex-col p-5`}>

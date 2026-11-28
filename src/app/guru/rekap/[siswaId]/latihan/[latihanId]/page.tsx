@@ -4,6 +4,8 @@ import { card } from "@/components/ui";
 import { requireGuru, getGuruScope } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { mapelMeta } from "@/lib/mapel";
+import { urutkanJawaban } from "@/lib/urutan-jawaban";
+import { detikLatihan } from "@/lib/waktu";
 
 const w = (n: number) => String(n).padStart(2, "0");
 
@@ -21,12 +23,14 @@ export default async function PembahasanSiswa({
       id: latihanId,
       siswaId,
       selesai: { not: null },
+      jawaban: { some: {} },
       ...(scope ? { mapelId: { in: scope.mapelIds } } : {}),
     },
     include: {
       siswa: { select: { id: true, nama: true, kelas: true } },
       mapel: true,
-      paket: { select: { judul: true } },
+      paket: { select: { judul: true, durasiMenit: true } },
+      soal: { select: { soalId: true, urutan: true } },
       jawaban: {
         include: {
           pilihan: true,
@@ -43,23 +47,13 @@ export default async function PembahasanSiswa({
     redirect("/guru/rekap");
   }
 
-  const jawaban = [...latihan.jawaban].sort(
-    (a, b) =>
-      a.soal.createdAt.getTime() - b.soal.createdAt.getTime() ||
-      a.soal.id.localeCompare(b.soal.id),
-  );
+  const jawaban = urutkanJawaban(latihan.jawaban, latihan.soal);
   const ok = jawaban.filter((j) => j.benar).length;
   const total = jawaban.length;
   const persen = total > 0 ? Math.round((ok / total) * 100) : 0;
-  const detik =
-    latihan.selesai
-      ? Math.max(
-          0,
-          Math.round(
-            (latihan.selesai.getTime() - latihan.mulai.getTime()) / 1000,
-          ),
-        )
-      : 0;
+  const detik = latihan.selesai
+    ? detikLatihan(latihan.mulai, latihan.selesai, latihan.paket?.durasiMenit)
+    : 0;
   const meta = mapelMeta(latihan.mapel.slug);
 
   return (

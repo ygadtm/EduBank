@@ -4,6 +4,8 @@ import { card } from "@/components/ui";
 import { requireSiswa } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { mapelMeta } from "@/lib/mapel";
+import { urutkanJawaban } from "@/lib/urutan-jawaban";
+import { detikLatihan } from "@/lib/waktu";
 
 const pesan = [
   "Jangan menyerah, ayo coba lagi!",
@@ -168,7 +170,11 @@ export default async function HasilLatihan({
 
   if (!id) {
     const semua = await prisma.latihan.findMany({
-      where: { siswaId: user.id, selesai: { not: null } },
+      where: {
+        siswaId: user.id,
+        selesai: { not: null },
+        jawaban: { some: {} },
+      },
       orderBy: { selesai: "desc" },
       select: {
         id: true,
@@ -204,10 +210,16 @@ export default async function HasilLatihan({
   }
 
   const latihan = await prisma.latihan.findFirst({
-    where: { siswaId: user.id, id, selesai: { not: null } },
+    where: {
+      siswaId: user.id,
+      id,
+      selesai: { not: null },
+      jawaban: { some: {} },
+    },
     include: {
       mapel: true,
-      paket: { select: { id: true } },
+      paket: { select: { id: true, durasiMenit: true } },
+      soal: { select: { soalId: true, urutan: true } },
       jawaban: {
         include: {
           pilihan: true,
@@ -223,11 +235,7 @@ export default async function HasilLatihan({
 
   if (!latihan || !latihan.selesai) redirect("/siswa/hasil-latihan");
 
-  const jawaban = [...latihan.jawaban].sort(
-    (a, b) =>
-      a.soal.createdAt.getTime() - b.soal.createdAt.getTime() ||
-      a.soal.id.localeCompare(b.soal.id),
-  );
+  const jawaban = urutkanJawaban(latihan.jawaban, latihan.soal);
   const ok = jawaban.filter((j) => j.benar).length;
   const total = jawaban.length;
   const persen = total > 0 ? Math.round((ok / total) * 100) : 0;
@@ -239,9 +247,10 @@ export default async function HasilLatihan({
         : ok >= 1
           ? 1
           : 0;
-  const detik = Math.max(
-    0,
-    Math.round((latihan.selesai.getTime() - latihan.mulai.getTime()) / 1000),
+  const detik = detikLatihan(
+    latihan.mulai,
+    latihan.selesai,
+    latihan.paket?.durasiMenit,
   );
   const meta = mapelMeta(latihan.mapel.slug);
   const ringkas: [string, string | number][] = [

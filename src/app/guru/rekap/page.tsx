@@ -37,6 +37,7 @@ export default async function Rekap({
       latihan: {
         where: {
           selesai: { not: null },
+          jawaban: { some: {} },
           ...(mapelFilter ? { mapelId: mapelFilter.id } : {}),
         },
         select: { jawaban: { select: { benar: true } } },

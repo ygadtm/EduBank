@@ -21,7 +21,11 @@ export default async function PaketPerMapel({
       nama: true,
       deskripsi: true,
       paketLatihan: {
-        where: { kelas: user.kelas ?? 6, status: "TERBIT" },
+        where: {
+          kelas: user.kelas ?? 6,
+          status: "TERBIT",
+          soal: { some: {} },
+        },
         orderBy: [{ urutan: "asc" }, { judul: "asc" }],
         select: {
           id: true,

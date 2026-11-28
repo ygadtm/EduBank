@@ -10,6 +10,60 @@ type HasilJawaban =
   | { error: string }
   | { benar: boolean; pilihanBenarId: string | null; pembahasan: string };
 
+// Tutup latihan dan catat soal yang belum dijawab sebagai salah.
+// Dipakai saat siswa mengumpulkan maupun saat waktu habis.
+async function tutupLatihan(latihanId: string, selesai: Date): Promise<void> {
+  const latihan = await prisma.latihan.findUnique({
+    where: { id: latihanId },
+    select: {
+      mapelId: true,
+      kelas: true,
+      soal: { select: { soalId: true } },
+    },
+  });
+  if (!latihan) return;
+
+  let soalIds = latihan.soal.map((item) => item.soalId);
+  if (soalIds.length === 0) {
+    const soal = await prisma.soal.findMany({
+      where: {
+        mapelId: latihan.mapelId,
+        kelas: latihan.kelas,
+        status: "TERBIT",
+      },
+      select: { id: true },
+    });
+    soalIds = soal.map((item) => item.id);
+  }
+
+  const sudah = await prisma.jawaban.findMany({
+    where: { latihanId },
+    select: { soalId: true },
+  });
+  const sudahSet = new Set(sudah.map((j) => j.soalId));
+  const belum = soalIds.filter((soalId) => !sudahSet.has(soalId));
+
+  await prisma.$transaction([
+    ...(belum.length
+      ? [
+          prisma.jawaban.createMany({
+            data: belum.map((soalId) => ({
+              latihanId,
+              soalId,
+              pilihanId: null,
+              benar: false,
+            })),
+            skipDuplicates: true,
+          }),
+        ]
+      : []),
+    prisma.latihan.update({
+      where: { id: latihanId },
+      data: { selesai },
+    }),
+  ]);
+}
+
 export async function mulaiLatihan(paketId: string): Promise<HasilId> {
   const user = await requireSiswa();
   if (!user.kelas) return { error: "Kelas siswa belum diisi." };
@@ -51,14 +105,11 @@ export async function mulaiLatihan(paketId: string): Promise<HasilId> {
     select: { id: true, mulai: true },
   });
   if (aktif) {
-    const sisa =
-      paket.durasiMenit * 60 -
-      Math.floor((Date.now() - aktif.mulai.getTime()) / 1000);
-    if (sisa > 0) return { id: aktif.id };
-    await prisma.latihan.update({
-      where: { id: aktif.id },
-      data: { selesai: new Date() },
-    });
+    const batas = aktif.mulai.getTime() + paket.durasiMenit * 60_000;
+    if (batas > Date.now()) return { id: aktif.id };
+    // Waktu sudah habis. Tutup tepat di batas waktu, bukan saat siswa
+    // kembali membuka paket, supaya durasi belajar tidak membengkak.
+    await tutupLatihan(aktif.id, new Date(batas));
   }
 
   const latihan = await prisma.latihan.create({
@@ -150,54 +201,22 @@ export async function selesaikanLatihan(latihanId: string): Promise<HasilId> {
   const latihan = await prisma.latihan.findFirst({
     where: { id: latihanId, siswaId: user.id },
     select: {
-      mapelId: true,
-      kelas: true,
+      mulai: true,
       selesai: true,
-      soal: { select: { soalId: true } },
+      paket: { select: { durasiMenit: true } },
     },
   });
   if (!latihan) return { error: "Latihan tidak ditemukan." };
   if (latihan.selesai) return { id: latihanId };
 
-  let soalIds = latihan.soal.map((item) => item.soalId);
-  if (soalIds.length === 0) {
-    const soal = await prisma.soal.findMany({
-      where: {
-        mapelId: latihan.mapelId,
-        kelas: latihan.kelas,
-        status: "TERBIT",
-      },
-      select: { id: true },
-    });
-    soalIds = soal.map((item) => item.id);
-  }
+  const batas = latihan.paket
+    ? latihan.mulai.getTime() + latihan.paket.durasiMenit * 60_000
+    : null;
+  const selesai = new Date(
+    batas === null ? Date.now() : Math.min(Date.now(), batas),
+  );
 
-  const sudah = await prisma.jawaban.findMany({
-    where: { latihanId },
-    select: { soalId: true },
-  });
-  const sudahSet = new Set(sudah.map((j) => j.soalId));
-  const belum = soalIds.filter((soalId) => !sudahSet.has(soalId));
-
-  await prisma.$transaction([
-    ...(belum.length
-      ? [
-          prisma.jawaban.createMany({
-            data: belum.map((soalId) => ({
-              latihanId,
-              soalId,
-              pilihanId: null,
-              benar: false,
-            })),
-            skipDuplicates: true,
-          }),
-        ]
-      : []),
-    prisma.latihan.update({
-      where: { id: latihanId },
-      data: { selesai: new Date() },
-    }),
-  ]);
+  await tutupLatihan(latihanId, selesai);
 
   revalidatePath("/siswa/beranda");
   revalidatePath("/siswa/hasil-latihan");

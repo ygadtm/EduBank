@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireSiswa } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { mapelMeta } from "@/lib/mapel";
+import { detikLatihan } from "@/lib/waktu";
 import { Stat, btn, card } from "@/components/ui";
 
 export default async function Beranda() {
@@ -15,15 +16,20 @@ export default async function Beranda() {
 
   const [latihan, pakets] = await Promise.all([
     prisma.latihan.findMany({
-      where: { siswaId: user.id },
+      where: { siswaId: user.id, jawaban: { some: {} } },
       select: {
         mulai: true,
         selesai: true,
+        paket: { select: { durasiMenit: true } },
         jawaban: { select: { soalId: true, benar: true } },
       },
     }),
     prisma.paketLatihan.findMany({
-      where: { kelas: user.kelas ?? 6, status: "TERBIT" },
+      where: {
+        kelas: user.kelas ?? 6,
+        status: "TERBIT",
+        soal: { some: {} },
+      },
       orderBy: [{ mapelId: "asc" }, { urutan: "asc" }],
       take: 6,
       select: {
@@ -45,7 +51,8 @@ export default async function Beranda() {
   const waktuMenit = Math.round(
     latihanSelesaiList.reduce(
       (n, l) =>
-        n + ((l.selesai as Date).getTime() - l.mulai.getTime()) / 60000,
+        n +
+        detikLatihan(l.mulai, l.selesai as Date, l.paket?.durasiMenit) / 60,
       0,
     ),
   );
