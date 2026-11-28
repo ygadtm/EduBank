@@ -33,11 +33,11 @@ export default async function VideoMateri() {
             <Link
               key={m.id}
               href={`/siswa/materi/${m.slug}`}
-              className={`${card} flex flex-col p-6 transition-colors hover:border-accent/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus`}
+              className={`${card} mapel-card flex flex-col p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus`}
             >
               <div
                 aria-hidden="true"
-                className="grid h-16 w-16 place-items-center rounded-2xl text-3xl"
+                className="mapel-card-icon grid h-16 w-16 place-items-center rounded-2xl text-3xl"
                 style={{ background: meta.bg }}
               >
                 {meta.icon}

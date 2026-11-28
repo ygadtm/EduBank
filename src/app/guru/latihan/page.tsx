@@ -31,7 +31,7 @@ export default async function KelolaLatihan() {
         title="Paket Latihan"
         sub="Pilih mata pelajaran untuk mengelola paket latihannya."
       />
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {mapels.map((m) => {
           const meta = mapelMeta(m.slug);
           const jumlah = m._count.paketLatihan;

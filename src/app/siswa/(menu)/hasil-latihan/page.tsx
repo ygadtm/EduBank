@@ -13,21 +13,198 @@ const pesan = [
 ];
 const w = (n: number) => String(n).padStart(2, "0");
 
+const tanggal = (d: Date) =>
+  d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+function DaftarMapel({
+  mapels,
+}: {
+  mapels: { slug: string; nama: string; jumlah: number }[];
+}) {
+  return (
+    <>
+      <h1 className="text-[22px] font-bold leading-[30px] text-ink">
+        Riwayat Latihan
+      </h1>
+      <p className="mt-1 text-sm text-muted">
+        Pilih mata pelajaran untuk melihat latihan yang sudah kamu kerjakan.
+      </p>
+      {mapels.length === 0 ? (
+        <div className={`${card} mt-5 px-5 py-10 text-center text-sm text-muted`}>
+          Belum ada latihan yang selesai.{" "}
+          <Link href="/siswa/bank-soal" className="font-semibold text-accent underline-offset-2 hover:underline">
+            Mulai kerjakan sekarang.
+          </Link>
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {mapels.map((m) => {
+            const meta = mapelMeta(m.slug);
+            return (
+              <Link
+                key={m.slug}
+                href={`/siswa/hasil-latihan?mapel=${m.slug}`}
+                className={`${card} mapel-card flex flex-col p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus`}
+              >
+                <div
+                  aria-hidden="true"
+                  className="mapel-card-icon grid h-16 w-16 place-items-center rounded-2xl text-3xl"
+                  style={{ background: meta.bg }}
+                >
+                  {meta.icon}
+                </div>
+                <h2 className="mt-4 text-lg font-bold text-ink">{m.nama}</h2>
+                <p className="mt-3 text-sm font-semibold" style={{ color: meta.color }}>
+                  {m.jumlah} latihan selesai
+                </p>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+function DaftarRiwayat({
+  latihan,
+  mapelNama,
+}: {
+  latihan: {
+    id: string;
+    mulai: Date;
+    selesai: Date | null;
+    mapel: { slug: string; nama: string };
+    paket: { judul: string } | null;
+    jawaban: { benar: boolean }[];
+  }[];
+  mapelNama?: string;
+}) {
+  return (
+    <>
+      <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-bold leading-[30px] text-ink">
+            {mapelNama ? `Riwayat · ${mapelNama}` : "Riwayat Latihan"}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Lihat nilai dan pembahasan setiap latihan yang sudah kamu kerjakan.
+          </p>
+        </div>
+        <Link
+          href="/siswa/hasil-latihan"
+          className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          ← Semua Mapel
+        </Link>
+      </div>
+      {latihan.length === 0 ? (
+        <div className={`${card} mx-auto mt-5 max-w-2xl px-5 py-10 text-center text-sm text-muted`}>
+          Belum ada latihan selesai untuk mapel ini.{" "}
+          <Link href="/siswa/bank-soal" className="font-semibold text-accent underline-offset-2 hover:underline">
+            Mulai kerjakan sekarang.
+          </Link>
+        </div>
+      ) : (
+        <div className="mx-auto mt-5 max-w-2xl space-y-3">
+          {latihan.map((l) => {
+            const meta = mapelMeta(l.mapel.slug);
+            const ok = l.jawaban.filter((j) => j.benar).length;
+            const total = l.jawaban.length;
+            const persen = total > 0 ? Math.round((ok / total) * 100) : 0;
+            return (
+              <article key={l.id} className={`${card} flex flex-wrap items-center gap-4 p-5`}>
+                <span
+                  className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] text-xl"
+                  style={{ background: meta.bg }}
+                >
+                  {meta.icon}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate font-bold text-ink">
+                    {l.paket?.judul ?? l.mapel.nama}
+                  </h2>
+                  <p className="text-xs text-muted">
+                    {l.mapel.nama} · {tanggal(l.selesai ?? l.mulai)}
+                  </p>
+                </div>
+                <div className="text-center">
+                  <p className="text-2xl font-extrabold leading-none text-ink">
+                    {persen}
+                    <span className="text-sm font-bold text-muted">%</span>
+                  </p>
+                  <p className="text-xs text-muted">
+                    {ok}/{total} benar
+                  </p>
+                </div>
+                <Link
+                  href={`/siswa/hasil-latihan?id=${l.id}`}
+                  className="min-h-11 rounded border border-line bg-surface px-4 py-2 text-sm font-semibold text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  Lihat pembahasan
+                </Link>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
 export default async function HasilLatihan({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string }>;
+  searchParams: Promise<{ id?: string; mapel?: string }>;
 }) {
   const user = await requireSiswa();
-  const { id } = await searchParams;
+  const { id, mapel: mapelSlug } = await searchParams;
+
+  if (!id) {
+    const semua = await prisma.latihan.findMany({
+      where: { siswaId: user.id, selesai: { not: null } },
+      orderBy: { selesai: "desc" },
+      select: {
+        id: true,
+        mulai: true,
+        selesai: true,
+        mapel: { select: { slug: true, nama: true } },
+        paket: { select: { judul: true } },
+        jawaban: { select: { benar: true } },
+      },
+    });
+
+    if (!mapelSlug) {
+      const peta = new Map<string, { slug: string; nama: string; jumlah: number }>();
+      for (const l of semua) {
+        const item = peta.get(l.mapel.slug) ?? {
+          slug: l.mapel.slug,
+          nama: l.mapel.nama,
+          jumlah: 0,
+        };
+        item.jumlah += 1;
+        peta.set(l.mapel.slug, item);
+      }
+      return <DaftarMapel mapels={[...peta.values()]} />;
+    }
+
+    const latihanMapel = semua.filter((l) => l.mapel.slug === mapelSlug);
+    return (
+      <DaftarRiwayat
+        latihan={latihanMapel}
+        mapelNama={latihanMapel[0]?.mapel.nama}
+      />
+    );
+  }
 
   const latihan = await prisma.latihan.findFirst({
-    where: {
-      siswaId: user.id,
-      selesai: { not: null },
-      ...(id ? { id } : {}),
-    },
-    orderBy: { selesai: "desc" },
+    where: { siswaId: user.id, id, selesai: { not: null } },
     include: {
       mapel: true,
       paket: { select: { id: true } },
@@ -44,7 +221,7 @@ export default async function HasilLatihan({
     },
   });
 
-  if (!latihan || !latihan.selesai) redirect("/siswa/bank-soal");
+  if (!latihan || !latihan.selesai) redirect("/siswa/hasil-latihan");
 
   const jawaban = [...latihan.jawaban].sort(
     (a, b) =>
@@ -124,6 +301,12 @@ export default async function HasilLatihan({
               Kerjakan Lagi
             </Link>
           )}
+          <Link
+            href={`/siswa/hasil-latihan?mapel=${latihan.mapel.slug}`}
+            className="min-h-11 rounded border border-line bg-surface px-6 py-3 text-sm font-semibold text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            ← Riwayat
+          </Link>
           <Link
             href="/siswa/bank-soal"
             className="min-h-11 rounded border border-line bg-surface px-6 py-3 text-sm font-semibold text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"

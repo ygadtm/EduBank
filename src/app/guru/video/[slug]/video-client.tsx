@@ -169,6 +169,12 @@ export default function VideoClient({
   bg: string;
   videos: VideoKartu[];
 }) {
+  const [cari, setCari] = useState("");
+  const kata = cari.trim().toLowerCase();
+  const tersaring = kata
+    ? videos.filter((v) => v.judul.toLowerCase().includes(kata))
+    : videos;
+
   return (
     <>
       <PageHead icon={icon} title={judul} sub={sub}>
@@ -187,13 +193,28 @@ export default function VideoClient({
         </div>
       </section>
 
+      <label className="mt-4 block max-w-sm text-sm">
+        <span className="mb-1 block font-semibold text-slate-700">Cari judul video</span>
+        <input
+          type="search"
+          value={cari}
+          onChange={(e) => setCari(e.target.value)}
+          className={`${inp} w-full`}
+          placeholder="Ketik judul materi..."
+        />
+      </label>
+
       {videos.length === 0 ? (
         <div className={`${card} mt-3 px-5 py-10 text-center text-sm text-slate-500`}>
           Belum ada materi video untuk mapel ini.
         </div>
+      ) : tersaring.length === 0 ? (
+        <div className={`${card} mt-3 px-5 py-10 text-center text-sm text-slate-500`}>
+          Tidak ada video dengan judul &quot;{cari}&quot;.
+        </div>
       ) : (
         [5, 6].map((kelas) => {
-          const daftar = videos.filter((v) => v.kelas === kelas);
+          const daftar = tersaring.filter((v) => v.kelas === kelas);
           if (daftar.length === 0) return null;
           return (
             <section key={kelas} className="mt-5">

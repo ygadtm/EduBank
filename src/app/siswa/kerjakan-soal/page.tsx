@@ -42,6 +42,26 @@ export default async function HalamanKuis({
 
   if (!paket) redirect("/siswa/bank-soal");
 
+  const aktif = await prisma.latihan.findFirst({
+    where: { siswaId: user.id, paketId: paket.id, selesai: null },
+    orderBy: { mulai: "desc" },
+    select: {
+      mulai: true,
+      jawaban: {
+        where: { pilihanId: { not: null } },
+        select: { soalId: true, pilihanId: true },
+      },
+    },
+  });
+  const jawabanAwal: Record<string, string> = {};
+  for (const j of aktif?.jawaban ?? []) {
+    if (j.pilihanId) jawabanAwal[j.soalId] = j.pilihanId;
+  }
+  const terpakai = aktif
+    ? Math.floor((Date.now() - aktif.mulai.getTime()) / 1000)
+    : 0;
+  const detikAwal = Math.max(0, paket.durasiMenit * 60 - terpakai);
+
   if (paket.soal.length === 0) {
     return (
       <div className="grid min-h-screen place-items-center bg-paper p-4">
@@ -73,7 +93,8 @@ export default async function HalamanKuis({
         bg: meta.bg,
       }}
       soal={paket.soal.map((item) => item.soal)}
-      durasiMenit={paket.durasiMenit}
+      jawabanAwal={jawabanAwal}
+      detikAwal={detikAwal}
     />
   );
 }

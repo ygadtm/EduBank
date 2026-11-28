@@ -28,7 +28,14 @@ export default async function BankSoal() {
         icon="📚"
         title="Bank Soal & Latihan"
         sub="Pilih mata pelajaran untuk melihat paket latihan."
-      />
+      >
+        <Link
+          href="/siswa/hasil-latihan"
+          className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          Riwayat Latihan →
+        </Link>
+      </PageHead>
       <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {mapels.map((m) => {
           const meta = mapelMeta(m.slug);
@@ -37,11 +44,11 @@ export default async function BankSoal() {
             <Link
               key={m.id}
               href={`/siswa/bank-soal/${m.slug}`}
-              className={`${card} flex flex-col p-6 transition-colors hover:border-accent/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus`}
+              className={`${card} mapel-card flex flex-col p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus`}
             >
               <div
                 aria-hidden="true"
-                className="grid h-16 w-16 place-items-center rounded-2xl text-3xl"
+                className="mapel-card-icon grid h-16 w-16 place-items-center rounded-2xl text-3xl"
                 style={{ background: meta.bg }}
               >
                 {meta.icon}

@@ -36,13 +36,18 @@ export default async function Beranda() {
     }),
   ]);
 
-  const totalJawaban = latihan.reduce((n, l) => n + l.jawaban.length, 0);
-  const latihanSelesai = latihan.filter((l) => l.selesai).length;
+  const latihanSelesaiList = latihan.filter((l) => l.selesai);
+  const totalJawaban = latihanSelesaiList.reduce(
+    (n, l) => n + l.jawaban.length,
+    0,
+  );
+  const latihanSelesai = latihanSelesaiList.length;
   const waktuMenit = Math.round(
-    latihan.reduce((n, l) => {
-      if (!l.selesai) return n;
-      return n + (l.selesai.getTime() - l.mulai.getTime()) / 60000;
-    }, 0),
+    latihanSelesaiList.reduce(
+      (n, l) =>
+        n + ((l.selesai as Date).getTime() - l.mulai.getTime()) / 60000,
+      0,
+    ),
   );
 
   return (
@@ -61,6 +66,12 @@ export default async function Beranda() {
           </p>
           <Link href="/siswa/bank-soal" className={`${btn} mt-4 inline-block`}>
             Buka Bank Soal
+          </Link>
+          <Link
+            href="/siswa/hasil-latihan"
+            className="ml-3 mt-4 inline-block text-sm font-semibold text-accent underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            Riwayat Latihan →
           </Link>
         </div>
       </section>

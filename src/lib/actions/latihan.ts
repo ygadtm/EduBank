@@ -44,6 +44,13 @@ export async function mulaiLatihan(paketId: string): Promise<HasilId> {
     };
   }
 
+  const aktif = await prisma.latihan.findFirst({
+    where: { siswaId: user.id, paketId: paket.id, selesai: null },
+    orderBy: { mulai: "desc" },
+    select: { id: true },
+  });
+  if (aktif) return { id: aktif.id };
+
   const latihan = await prisma.latihan.create({
     data: {
       siswaId: user.id,

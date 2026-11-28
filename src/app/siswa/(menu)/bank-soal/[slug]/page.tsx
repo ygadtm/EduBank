@@ -60,7 +60,7 @@ export default async function PaketPerMapel({
       ) : (
         <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {mapel.paketLatihan.map((p) => (
-            <article key={p.id} className={`${card} flex flex-col p-5`}>
+            <article key={p.id} className={`${card} mapel-card flex flex-col p-5`}>
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-bold">{p.judul}</h3>
                 <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">

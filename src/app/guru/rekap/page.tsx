@@ -1,11 +1,8 @@
+import Link from "next/link";
 import { Bar, PageHead, Stat, Tabel, card, inp } from "@/components/ui";
 import { prisma } from "@/lib/db";
 import { getMapelRingkas } from "@/lib/cache";
 
-const bintang = (v: number) => {
-  const count = v >= 85 ? 3 : v >= 65 ? 2 : 1;
-  return <span className="tracking-tight text-amber-400">{"★".repeat(count)}</span>;
-};
 const warna = (v: number) =>
   v >= 80 ? "#059669" : v >= 65 ? "#2563eb" : "#d97706";
 
@@ -88,11 +85,16 @@ export default async function Rekap({
   ).length;
 
   const rows = data.map((s) => [
-    <b key="n">{s.nama}</b>,
+    <Link
+      key="n"
+      href={`/guru/rekap/${s.id}`}
+      className="font-bold text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+    >
+      {s.nama}
+    </Link>,
     s.kelas ? `Kelas ${s.kelas}` : "-",
     `${s.selesai} latihan`,
     <Bar key="b" v={s.nilai} c={warna(s.nilai)} />,
-    s.totalJawaban ? bintang(s.nilai) : "-",
     s.totalJawaban > 0 && s.nilai < 65 ? (
       <span key="c" className="font-bold text-amber-600">
         Perlu bimbingan
@@ -102,6 +104,13 @@ export default async function Rekap({
         -
       </span>
     ),
+    <Link
+      key="r"
+      href={`/guru/rekap/${s.id}`}
+      className="min-h-11 rounded border border-line bg-surface px-4 py-2 text-sm font-semibold text-accent transition-colors hover:border-accent hover:bg-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+    >
+      Lihat Riwayat
+    </Link>,
   ]);
 
   return (
@@ -150,8 +159,8 @@ export default async function Rekap({
             "Kelas",
             "Selesai",
             "Rata-rata Nilai",
-            "Bintang",
             "Catatan",
+            "Riwayat",
           ]}
           rows={rows}
         />
